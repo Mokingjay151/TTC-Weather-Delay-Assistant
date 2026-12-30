@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TTC delays and Toronto weather</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ground:#E8ECEF; --panel:#F6F8F9; --ink:#14202B; --muted:#5A6874; --rule:#B9C3CB;
+  --low:#2E7D5B; --normal:#5B7C99; --elevated:#D9980B; --high:#C8372D; --snow:#3C6FA8;
+  --head:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --body:"Barlow","Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --ground:#0F171E; --panel:#17222B; --ink:#E6ECF0; --muted:#94A3AF; --rule:#2F3F4C;
+    --low:#4DB488; --normal:#7C9DBB; --elevated:#EDB336; --high:#E5594E; --snow:#6FA0D6; color-scheme:dark; }
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:70px}
+body{margin:0;background:var(--ground);color:var(--ink);font:400 16px/1.5 var(--body)}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--snow);outline-offset:2px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+header.bar{background:var(--ink);color:var(--ground);position:sticky;top:0;z-index:5}
+header.bar .wrap{display:flex;align-items:center;gap:16px;min-height:56px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+header.bar strong{font:700 22px/1 var(--head);letter-spacing:.02em;margin-right:auto}
+header.bar label{font-size:13px;opacity:.8}
+header.bar input{font:inherit;font-size:14px;width:260px;max-width:60vw;padding:6px 8px;border:1px solid #5A6874;background:transparent;color:inherit;border-radius:2px}
+header.bar button{font:600 14px var(--body);padding:7px 12px;border:0;background:var(--ground);color:var(--ink);border-radius:2px;cursor:pointer}
+@media (prefers-color-scheme:dark){header.bar{background:#0A1015;border-bottom:1px solid var(--rule)}header.bar button{background:var(--ink);color:var(--ground)}}
+h1{font:700 clamp(34px,6vw,60px)/1.02 var(--head);margin:36px 0 8px;letter-spacing:-.005em;max-width:20ch}
+h2{font:700 28px/1.1 var(--head);margin:0 0 4px}
+.lede{color:var(--muted);max-width:62ch;margin:0 0 20px}
+.controls{display:flex;gap:16px;flex-wrap:wrap;align-items:end;margin:20px 0}
+.seg{display:inline-flex;border:1px solid var(--ink);border-radius:2px;overflow:hidden}
+.seg button{font:600 16px var(--head);letter-spacing:.03em;padding:8px 18px;background:transparent;color:var(--ink);border:0;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--ground)}
+.field{display:flex;flex-direction:column;font-size:13px;color:var(--muted);gap:3px}
+select{font:inherit;font-size:15px;padding:7px 8px;border:1px solid var(--ink);background:var(--panel);color:var(--ink);border-radius:2px;min-width:200px}
+section{margin:48px 0}
+.panel{background:var(--panel);border:1px solid var(--rule);padding:18px 18px 12px;border-radius:2px}
+.chart{width:100%;height:auto;display:block;overflow:visible}
+.chart text{font:500 11px var(--body);fill:var(--muted)}
+.chart .bar{cursor:pointer}
+.chart .bar:focus-visible{outline:none;stroke:var(--ink);stroke-width:2}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:10px 0 4px}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
+.legend .tick{width:14px;height:0;border-top:2px solid var(--ink);vertical-align:3px}
+.detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin-top:14px}
+.detail div{background:var(--panel);padding:10px 12px}
+.detail b{display:block;font:700 26px/1.1 var(--head)}
+.detail span{font-size:13px;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media (max-width:760px){.two{grid-template-columns:1fr}}
+.risk{display:inline-block;padding:1px 8px;border-radius:2px;color:#fff;font-weight:600;font-size:14px}
+.msg{padding:14px 16px;border:1px solid var(--high);background:var(--panel);margin:16px 0}
+.msg b{color:var(--high)}
+.skeleton{color:var(--muted);padding:40px 0;text-align:center}
+details{margin-top:14px}
+pre{overflow:auto;background:var(--ground);padding:12px;font-size:12px;max-height:320px}
+footer{border-top:1px solid var(--rule);padding:24px 0 40px;color:var(--muted);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{padding:6px 8px;border-bottom:1px solid var(--rule);text-align:left}
+th{font-weight:600}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <strong>TTC × Weather</strong>
+    <label for="apiBase">API address</label>
+    <input id="apiBase" type="url" spellcheck="false" autocomplete="off">
+    <button id="apiSave" type="button">Connect</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1 id="headline">Loading the next 24 hours…</h1>
+  <p class="lede" id="subline">Delay forecasts for subway, bus and streetcar, built from TTC delay logs and Toronto weather.</p>
+
+  <div class="controls">
+    <div class="field">Mode
+      <div class="seg" id="modeSeg" role="group" aria-label="Mode">
+        <button type="button" data-mode="subway" aria-pressed="false">Subway</button>
+        <button type="button" data-mode="bus" aria-pressed="true">Bus</button>
+        <button type="button" data-mode="streetcar" aria-pressed="false">Streetcar</button>
+      </div>
+    </div>
+    <label class="field" for="routeSel">Route or line
+      <select id="routeSel"><option value="">Whole mode</option></select>
+    </label>
+  </div>
+
+  <section id="forecast" aria-labelledby="fTitle">
+    <h2 id="fTitle">Next 24 hours</h2>
+    <p class="lede" id="fNote">Each bar is the expected delay for that hour. The line marks a typical hour with normal weather for the month and time of day.</p>
+    <div class="panel">
+      <div id="fChart"><div class="skeleton">Loading forecast…</div></div>
+      <div class="legend" id="fLegend"></div>
+      <div class="detail" id="fDetail" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section id="history" aria-labelledby="hTitle">
+    <h2 id="hTitle">How weather changes delays</h2>
+    <p class="lede">Average delay minutes per day, grouped by how much snow fell and how cold it was. Based on the full history for the selected mode.</p>
+    <div class="two">
+      <div class="panel"><h3 style="margin:0 0 6px;font:600 18px var(--head)">By daily snowfall (cm)</h3><div id="snowChart"><div class="skeleton">Loading…</div></div></div>
+      <div class="panel"><h3 style="margin:0 0 6px;font:600 18px var(--head)">By mean daily temperature (°C)</h3><div id="tempChart"><div class="skeleton">Loading…</div></div></div>
+    </div>
+  </section>
+
+  <section id="daily" aria-labelledby="dTitle">
+    <h2 id="dTitle">The past year, day by day</h2>
+    <p class="lede" id="dNote">Total delay minutes per day. Blue bars are days with snowfall.</p>
+    <div class="panel">
+      <div id="dChart"><div class="skeleton">Loading…</div></div>
+      <div class="legend"><span><i style="background:var(--normal)"></i>No snow</span><span><i style="background:var(--snow);opacity:.95"></i>Snow fell</span></div>
+      <div id="dHover" class="lede" style="margin:8px 0 0;min-height:24px" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section id="model" aria-labelledby="mTitle">
+    <h2 id="mTitle">About the model</h2>
+    <div class="panel" id="mBody"><div class="skeleton">Loading…</div></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    Data: City of Toronto Open Data (Open Government Licence – Toronto) and Open-Meteo (CC BY 4.0).
+    Research and code: <a href="https://github.com/mosesdorri-gif/ttc-weather-research">mosesdorri-gif/ttc-weather-research</a>.
+    Not an official TTC service.
+  </div>
+</footer>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- configuration ---------- */
+const DEFAULT_API = "http://127.0.0.1:8000";
+function readStore(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function writeStore(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+const qp = new URLSearchParams(location.search).get("api");
+let API = (qp || window.TTC_API_BASE || readStore("ttc_api") || DEFAULT_API).replace(/\/+$/,"");
+if (qp) writeStore("ttc_api", API);
+
+const state = { mode:"bus", route:"" };
+const $ = id => document.getElementById(id);
+const RISK = { low:"var(--low)", normal:"var(--normal)", elevated:"var(--elevated)", high:"var(--high)" };
+const MODE_LABEL = { subway:"Subway", bus:"Bus", streetcar:"Streetcar" };
+
+/* ---------- helpers ---------- */
+async function api(path, params){
+  const u = new URL(API + path);
+  Object.entries(params||{}).forEach(([k,v])=>{ if(v!==undefined && v!==null && v!=="") u.searchParams.set(k,v); });
+  let r;
+  try{ r = await fetch(u); }
+  catch(e){
+    const mixed = location.protocol==="https:" && API.startsWith("http:");
+    throw new Error(mixed
+      ? "This page is served over HTTPS but the API address uses HTTP, so the browser blocks the request. Use an HTTPS address for the API."
+      : "Could not reach the API at " + API + ". Check that the server is running (uvicorn ttc_weather.api:app) and the address above is correct.");
+  }
+  if(!r.ok){
+    let d=""; try{ d=(await r.json()).detail||""; }catch(e){}
+    throw new Error("The API returned " + r.status + (d? ": "+d : "") + " for " + path + ".");
+  }
+  return r.json();
+}
+function parseHour(s){ return new Date(String(s).replace(" ","T")); }
+function fmtHour(s){ return parseHour(s).toLocaleTimeString("en-CA",{hour:"numeric"}); }
+function fmtDay(s){ return parseHour(s).toLocaleDateString("en-CA",{weekday:"short",hour:"numeric"}); }
+function n1(x){ return x==null||isNaN(x) ? "–" : Number(x).toLocaleString("en-CA",{maximumFractionDigits:1}); }
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function showError(id, err){ $(id).innerHTML = '<div class="msg"><b>Something went wrong.</b> ' + esc(err.message) + '</div>'; }
+function niceMax(v){ if(v<=0) return 1; const p=Math.pow(10,Math.floor(Math.log10(v))); const m=v/p; return (m<=1?1:m<=2?2:m<=5?5:10)*p; }
+
+/* ---------- forecast ---------- */
+function metric(p){
+  if(p.route){
+    const r=p.route;
+    return { v:r.expected_delays, typ:r.typical_expected_delays, iv:r.interval_80, unit:"delays on this route" };
+  }
+  const iv = p.intervals_80 && (p.intervals_80.delay_minutes || p.intervals_80[Object.keys(p.intervals_80).find(k=>/minute/i.test(k))]);
+  return { v:p.expected_delay_minutes, typ:p.typical_delay_minutes, iv, unit:"delay minutes" };
+}
+
+let fData = [], fSel = 0;
+
+async function loadForecast(){
+  $("fChart").innerHTML = '<div class="skeleton">Loading forecast…</div>';
+  $("fDetail").innerHTML = ""; $("fLegend").innerHTML = "";
+  try{
+    const d = await api("/predict/next24", { mode:state.mode, route:state.route });
+    fData = d.predictions || [];
+    if(!fData.length) throw new Error("The API returned no predictions.");
+    const worst = fData.reduce((a,b)=> (metric(b).v/(metric(b).typ||1)) > (metric(a).v/(metric(a).typ||1)) ? b : a);
+    fSel = fData.indexOf(worst);
+    drawForecast(); headline(d, worst);
+  }catch(e){ showError("fChart", e); $("headline").textContent = "Can’t load delay forecasts"; $("subline").textContent = e.message; }
+}
+
+function headline(d, worst){
+  const label = (state.route ? (state.mode==="subway" ? "Line " : "Route ") + state.route : MODE_LABEL[state.mode]);
+  const ratio = worst.weather_impact_ratio;
+  const high = fData.filter(p=>p.risk_level==="high").length;
+  const elev = fData.filter(p=>p.risk_level==="elevated").length;
+  let t;
+  if(high) t = label + ": high delay risk in " + high + (high===1?" hour":" hours") + " today";
+  else if(elev) t = label + ": elevated delay risk in " + elev + (elev===1?" hour":" hours");
+  else t = label + ": delays look normal for the next 24 hours";
+  $("headline").textContent = t;
+  const src = fData[0].weather_source;
+  $("subline").textContent = "Busiest hour is " + fmtDay(worst.hour) + ", at " + n1(ratio) + "× the delays of a typical hour. " +
+    (src==="typical" ? "Weather forecast was unavailable, so typical weather is assumed." : "Based on the Open-Meteo forecast.");
+}
+
+function drawForecast(){
+  const W=720,H=250,L=44,R=8,T=12,B=34, iw=W-L-R, ih=H-T-B, n=fData.length, bw=iw/n;
+  const ms = fData.map(metric);
+  const maxV = niceMax(Math.max(...ms.map(m=>Math.max(m.v||0,m.typ||0,(m.iv&&m.iv[1])||0))));
+  const y = v => T + ih - (v/maxV)*ih;
+  let s = '<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Hourly expected delays for the next 24 hours">';
+  for(let i=0;i<=4;i++){ const v=maxV*i/4, yy=y(v);
+    s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy+'" y2="'+yy+'" stroke="var(--rule)" stroke-width="1"/>'+
+       '<text x="'+(L-6)+'" y="'+(yy+4)+'" text-anchor="end">'+n1(v)+'</text>'; }
+  fData.forEach((p,i)=>{
+    const m=ms[i], x=L+i*bw, h=Math.max(1, ih-(y(m.v)-T)), sel=i===fSel;
+    s+='<g class="bar" tabindex="0" role="button" data-i="'+i+'" aria-label="'+esc(fmtDay(p.hour))+', '+esc(p.risk_level)+' risk, '+n1(m.v)+' '+m.unit+'">'+
+       '<rect x="'+x+'" y="'+T+'" width="'+bw+'" height="'+ih+'" fill="transparent"/>'+
+       '<rect x="'+(x+3)+'" y="'+y(m.v)+'" width="'+(bw-6)+'" height="'+h+'" fill="'+(RISK[p.risk_level]||RISK.normal)+'"'+(sel?' stroke="var(--ink)" stroke-width="2.5"':'')+'/>';
+    if(m.iv) s+='<line x1="'+(x+bw/2)+'" x2="'+(x+bw/2)+'" y1="'+y(m.iv[0])+'" y2="'+y(m.iv[1])+'" stroke="var(--ink)" stroke-width="1" opacity=".55"/>';
+    if(m.typ!=null) s+='<line x1="'+(x+1)+'" x2="'+(x+bw-1)+'" y1="'+y(m.typ)+'" y2="'+y(m.typ)+'" stroke="var(--ink)" stroke-width="2"/>';
+    s+='</g>';
+    if(i%3===0) s+='<text x="'+(x+bw/2)+'" y="'+(H-12)+'" text-anchor="middle">'+esc(fmtHour(p.hour))+'</text>';
+  });
+  s+='<text x="'+L+'" y="'+(H-1)+'" >'+esc(parseHour(fData[0].hour).toLocaleDateString("en-CA",{weekday:"long",month:"short",day:"numeric"}))+'</text></svg>';
+  $("fChart").innerHTML = s;
+  const unit = ms[0].unit;
+  $("fLegend").innerHTML =
+    '<span><i style="background:var(--low)"></i>Low</span><span><i style="background:var(--normal)"></i>Normal</span>'+
+    '<span><i style="background:var(--elevated)"></i>Elevated</span><span><i style="background:var(--high)"></i>High</span>'+
+    '<span><i class="tick"></i>Typical hour</span><span>Thin line: 80% range</span><span>Vertical axis: '+esc(unit)+' per hour</span>';
+  $("fChart").querySelectorAll(".bar").forEach(g=>{
+    const pick=()=>{ fSel=+g.dataset.i; drawForecast(); $("fChart").querySelector('.bar[data-i="'+fSel+'"]').focus({preventScroll:true}); };
+    g.addEventListener("click",pick);
+    g.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); pick(); }});
+  });
+  drawDetail();
+}
+
+function drawDetail(){
+  const p=fData[fSel], m=metric(p), w=p.weather||{}, r=p.route;
+  const cell=(b,sp)=>'<div><b>'+b+'</b><span>'+sp+'</span></div>';
+  let h = cell(esc(fmtDay(p.hour)), '<span class="risk" style="background:'+(RISK[p.risk_level]||RISK.normal)+'">'+esc(p.risk_level)+' risk</span>');
+  if(r){
+    h += cell(Math.round((r.probability_of_delay||0)*100)+'%','chance of a delay on this route');
+    h += cell(n1(r.expected_delays),'expected delays (typical '+n1(r.typical_expected_delays)+')');
+    h += cell(n1(r.typical_delay_if_delayed_min)+' min','typical delay when one occurs (worst 10%: '+n1(r.p90_delay_if_delayed_min)+')');
+    if(r.downtown_game_nearby) h += cell('Game nearby','a home game affects this hour');
+    if(r.active_alerts && r.active_alerts.length) h += cell(r.active_alerts.length,'live service '+(r.active_alerts.length===1?'alert':'alerts'));
+  }else{
+    h += cell(n1(p.expected_delay_minutes),'expected delay minutes (typical '+n1(p.typical_delay_minutes)+')');
+    h += cell(n1(p.expected_delays),'incidents that delay service');
+    h += cell(n1(p.weather_impact_ratio)+'×','weather impact on delay minutes');
+  }
+  if(w.temp_c!=null) h += cell(n1(w.temp_c)+' °C','temperature');
+  if(w.snowfall_cm!=null) h += cell(n1(w.snowfall_cm)+' cm','snowfall this hour');
+  if(w.wind_kmh!=null) h += cell(n1(w.wind_kmh)+' km/h','wind');
+  if(w.precip_mm!=null && !(w.snowfall_cm>0)) h += cell(n1(w.precip_mm)+' mm','precipitation');
+  $("fDetail").innerHTML = h;
+}
+
+/* ---------- history (weather buckets) ---------- */
+function hbars(el, rows, key, color){
+  if(!rows.length){ el.innerHTML='<div class="skeleton">No data.</div>'; return; }
+  const W=360, rh=34, L=64, R=54, H=rows.length*rh+8;
+  const max=niceMax(Math.max(...rows.map(r=>r.mean_delay_min_per_day)));
+  let s='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img">';
+  rows.forEach((r,i)=>{
+    const yy=i*rh+4, w=(r.mean_delay_min_per_day/max)*(W-L-R);
+    s+='<text x="'+(L-8)+'" y="'+(yy+rh/2+1)+'" text-anchor="end">'+esc(r[key])+'</text>'+
+       '<rect x="'+L+'" y="'+(yy+4)+'" width="'+Math.max(w,1)+'" height="'+(rh-12)+'" fill="'+color+'"><title>'+esc(r[key])+': '+n1(r.mean_delay_min_per_day)+' min/day over '+r.days+' days</title></rect>'+
+       '<text x="'+(L+w+6)+'" y="'+(yy+rh/2+1)+'" style="fill:var(--ink);font-weight:600">'+n1(r.mean_delay_min_per_day)+'</text>';
+  });
+  el.innerHTML = s+'</svg><div class="lede" style="font-size:13px;margin:4px 0 8px">Minutes of delay per day. Hover a bar for the number of days in each group.</div>';
+}
+async function loadSummary(){
+  $("snowChart").innerHTML=$("tempChart").innerHTML='<div class="skeleton">Loading…</div>';
+  try{
+    const d = await api("/summary",{ mode:state.mode });
+    hbars($("snowChart"), d.snowfall_bucket_cm||[], "snowfall_bucket_cm", "var(--snow)");
+    hbars($("tempChart"), d.temp_bucket_c||[], "temp_bucket_c", "var(--normal)");
+  }catch(e){ showError("snowChart",e); $("tempChart").innerHTML=""; }
+}
+
+/* ---------- daily history ---------- */
+async function loadDaily(){
+  $("dChart").innerHTML='<div class="skeleton">Loading…</div>'; $("dHover").textContent="";
+  try{
+    const root = await api("/");
+    const end = new Date(root.period[1]+"T00:00:00");
+    const start = new Date(end); start.setDate(start.getDate()-364);
+    const iso = d => d.toISOString().slice(0,10);
+    const rows = (await api("/daily",{ start:iso(start), end:iso(end), mode:state.mode })).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    if(!rows.length) throw new Error("No daily data for this period.");
+    $("dNote").textContent = "Total delay minutes per day, " + iso(start) + " to " + iso(end) + ". Blue bars are days with snowfall.";
+    const W=720,H=220,L=48,R=6,T=10,B=26, iw=W-L-R, ih=H-T-B, bw=iw/rows.length;
+    const max=niceMax(Math.max(...rows.map(r=>r.delay_min_total||0)));
+    let s='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Daily delay minutes over the past year">';
+    for(let i=0;i<=4;i++){ const v=max*i/4, yy=T+ih-(v/max)*ih;
+      s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy+'" y2="'+yy+'" stroke="var(--rule)"/><text x="'+(L-6)+'" y="'+(yy+4)+'" text-anchor="end">'+n1(v)+'</text>'; }
+    rows.forEach((r,i)=>{
+      const h=((r.delay_min_total||0)/max)*ih;
+      s+='<rect data-i="'+i+'" x="'+(L+i*bw)+'" y="'+(T+ih-h)+'" width="'+Math.max(bw-0.4,0.6)+'" height="'+h+'" fill="'+((r.snowfall_cm||0)>0?'var(--snow)':'var(--normal)')+'"/>';
+    });
+    let last=-1;
+    rows.forEach((r,i)=>{ const d=new Date(String(r.date).slice(0,10)+"T00:00:00"); if(d.getMonth()!==last && d.getDate()<=7){ last=d.getMonth();
+      s+='<text x="'+(L+i*bw)+'" y="'+(H-8)+'">'+d.toLocaleDateString("en-CA",{month:"short"})+'</text>'; }});
+    $("dChart").innerHTML = s+'</svg>';
+    $("dChart").querySelector("svg").addEventListener("pointermove",e=>{
+      const t=e.target; if(t.dataset && t.dataset.i!==undefined){ const r=rows[+t.dataset.i];
+        $("dHover").textContent = String(r.date).slice(0,10)+": "+n1(r.delay_min_total)+" delay minutes, "+n1(r.n_incidents)+" incidents"+
+          (r.snowfall_cm!=null? ", "+n1(r.snowfall_cm)+" cm snow":"")+(r.temp_mean_c!=null? ", "+n1(r.temp_mean_c)+" °C":""); }
+    });
+  }catch(e){ showError("dChart",e); }
+}
+
+/* ---------- model info ---------- */
+async function loadModel(){
+  try{
+    const m = await api("/model");
+    const rows = [];
+    if(m.train_start||m.data_through) rows.push(["Trained on", (m.train_start||"?")+" to "+(m.data_through||"?")]);
+    if(m.test_year) rows.push(["Held-out test year", m.test_year]);
+    if(m.features) rows.push(["Features", Array.isArray(m.features)?m.features.length:m.features]);
+    if(m.line_model && m.line_model.lines) rows.push(["Per-line models", m.line_model.lines.length+" subway lines and busy routes"]);
+    $("mBody").innerHTML =
+      '<p class="lede" style="margin-bottom:12px">Predictions combine hourly weather with the historical pattern of TTC delay incidents. Hours are risk-rated by how far the expected delay is above a typical hour.</p>'+
+      (rows.length?'<table><tbody>'+rows.map(r=>'<tr><th scope="row">'+esc(r[0])+'</th><td>'+esc(r[1])+'</td></tr>').join('')+'</tbody></table>':'')+
+      '<details><summary>Full model details and holdout metrics</summary><pre>'+esc(JSON.stringify(m,null,2))+'</pre></details>';
+  }catch(e){ showError("mBody",e); }
+}
+
+/* ---------- routes ---------- */
+async function loadRoutes(){
+  const sel=$("routeSel"); sel.innerHTML='<option value="">Whole mode</option>'; state.route="";
+  try{
+    const r = await api("/routes",{ mode:state.mode });
+    const top = r.filter(x=>x.line_model).concat(r.filter(x=>!x.line_model)).slice(0,80);
+    const lbl = state.mode==="subway" ? "Line " : "Route ";
+    sel.innerHTML = '<option value="">Whole mode</option>' + top.map(x=>'<option value="'+esc(x.route)+'">'+lbl+esc(x.route)+(x.line_model?'':' (estimated)')+'</option>').join("");
+  }catch(e){ /* route list is optional */ }
+}
+
+/* ---------- wiring ---------- */
+async function refreshAll(){ loadForecast(); loadSummary(); loadDaily(); loadModel(); }
+document.querySelectorAll("#modeSeg button").forEach(b=>b.addEventListener("click",async()=>{
+  state.mode=b.dataset.mode;
+  document.querySelectorAll("#modeSeg button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  await loadRoutes(); loadForecast(); loadSummary(); loadDaily();
+}));
+$("routeSel").addEventListener("change",e=>{ state.route=e.target.value; loadForecast(); });
+$("apiBase").value = API;
+$("apiSave").addEventListener("click",async()=>{
+  API = $("apiBase").value.trim().replace(/\/+$/,"") || DEFAULT_API; writeStore("ttc_api",API);
+  await loadRoutes(); refreshAll();
+});
+$("apiBase").addEventListener("keydown",e=>{ if(e.key==="Enter") $("apiSave").click(); });
+
+loadRoutes().then(refreshAll);
+})();
+</script>
+</body>
+</html>
